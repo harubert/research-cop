@@ -17,9 +17,9 @@ Ein Sprachmodell, das einen Text einfach noch einmal liest, übersieht genau die
 | Schritt | Wer | Was |
 |---|---|---|
 | Einlesen | Python | PDFs, HTML, Text und URLs; Seitentext mit Wortkoordinaten |
-| Erstgutachten | Claude | Prüfung nach Raster K1–K6, Schweregrade S1–S3, Nachrechnen in einer Code-Umgebung |
-| Zweitgutachten (optional) | Claude, blind | gleicher Auftrag ohne Kenntnis des ersten; Übereinstimmung wird gemessen |
-| Nachprüfung | Claude, getrennter Aufruf | jeder substanzielle Befund wird am Original bestätigt, teilweise bestätigt oder widerlegt |
+| Erstgutachten | Claude | Prüfung nach Raster K1–K6, Schweregrade S1–S3, Nachrechnen mit Python |
+| Zweitgutachten (optional) | Claude, blind | eigener Prozess ohne Kenntnis des ersten; Übereinstimmung wird gemessen |
+| Nachprüfung | Claude, eigener Prozess je Befund | jeder substanzielle Befund wird am Original bestätigt, teilweise bestätigt oder widerlegt |
 | Quellencheck | Python | jede DOI bei doi.org aufgelöst und mit dem Titel verglichen; Einträge ohne DOI in Crossref gesucht |
 | Bericht | Python | Kennzahlen, Diagramme, Belegausschnitte; widerlegte Befunde zählen nicht |
 
@@ -38,7 +38,7 @@ Schweregrade: **S1** formal · **S2** substanziell · **S3** verändert eine Aus
 
 ## Installation
 
-Voraussetzung: Python 3.11 oder neuer und ein API-Schlüssel für die Claude-API.
+Voraussetzung: Python 3.11 oder neuer und [Claude Code](https://claude.com/claude-code), einmal angemeldet (`claude` starten und einloggen). Research Cop nutzt diese Anmeldung, also Ihr Claude-Abo; API-Tokens werden nicht verbraucht.
 
 ```bash
 git clone https://github.com/harubert/research-cop.git
@@ -46,10 +46,20 @@ cd research-cop
 python -m venv .venv
 .venv/Scripts/activate        # Windows; macOS/Linux: source .venv/bin/activate
 pip install -e .
-export ANTHROPIC_API_KEY=...  # Windows PowerShell: $env:ANTHROPIC_API_KEY="..."
 ```
 
-Ohne Schlüssel lässt sich das Dashboard mit erfundenen Daten ansehen:
+Research Cop findet die Claude-Code-Kommandozeile im `PATH` oder in der VS-Code-/Cursor-Erweiterung; sonst den Pfad in `models.claude_cli` eintragen.
+
+### Zwei Backends
+
+| `models.backend` | Abrechnung | Wie |
+|---|---|---|
+| `claude-code` (Standard) | Claude-Abo | jede Rolle läuft als eigener Claude-Code-Prozess (`claude -p --json-schema …`); das Modell liest PDF und Seitentexte selbst und rechnet mit lokalem Python nach |
+| `api` | API-Tokens | Anthropic Messages API mit `ANTHROPIC_API_KEY`; Nachrechnen in der Code-Sandbox von Anthropic |
+
+Im Backend `claude-code` werden `ANTHROPIC_API_KEY` und `ANTHROPIC_AUTH_TOKEN` für die Unterprozesse entfernt, damit nie versehentlich über die API abgerechnet wird. Umschalten pro Lauf: `--backend api`.
+
+Ohne Anmeldung lässt sich das Dashboard mit erfundenen Daten ansehen:
 
 ```bash
 researchcop demo --open
@@ -72,7 +82,7 @@ Einzelne Schritte:
 researchcop ingest            # Eingaben einlesen
 researchcop review --second   # Erstgutachten (+ blindes Zweitgutachten)
 researchcop verify            # substanzielle Befunde nachprüfen
-researchcop sources           # Literaturliste extrahieren, DOIs und Crossref prüfen
+researchcop sources           # Literaturliste extrahieren, DOIs und Crossref prüfen (ohne Modell: heuristischer Parser)
 researchcop report --open     # Dashboard bauen
 researchcop status            # Stand je Dokument
 ```
@@ -85,19 +95,23 @@ Fertige Schritte werden nicht wiederholt; `--force` erzwingt eine Wiederholung, 
 
 | Schlüssel | Standard | Bedeutung |
 |---|---|---|
+| `models.backend` | `claude-code` | `claude-code` (Abo) oder `api` (API-Schlüssel) |
+| `models.claude_cli` | leer | Pfad zur `claude`-Datei, falls sie nicht automatisch gefunden wird |
 | `models.review` | `claude-opus-5-5` | Modell für Gutachten |
 | `models.effort` | `high` | Gründlichkeit |
 | `review.language` | `de` | Sprache der Befunde |
 | `review.second_review` | `false` | blindes Zweitgutachten für jeden Text |
 | `review.verify_min_severity` | `2` | ab dieser Schwere wird nachgeprüft |
-| `review.code_execution` | `true` | Nachrechnen in einer Sandbox |
+| `review.code_execution` | `true` | Nachrechnen (API: Sandbox von Anthropic; Claude Code: immer lokales Python) |
 | `run.workers` | `4` | parallel bearbeitete Dokumente |
 
 Jedes Ergebnis speichert Modell, Datum, Werkzeug- und Rasterversion und den Tokenverbrauch. So bleiben Läufe mit verschiedenen Modellversionen vergleichbar.
 
 ## Kosten
 
-Ein Erstgutachten eines zehnseitigen Artikels braucht je nach Dichte grob 50.000–150.000 Tokens. Das Zweitgutachten verdoppelt das, jede Nachprüfung kostet etwa so viel wie ein kurzes Gutachten. Der Tokenverbrauch steht im Bericht unten.
+Mit dem Standard-Backend `claude-code` fallen keine API-Kosten an; die Läufe zählen auf das Nutzungskontingent Ihres Claude-Abos. Jede Ergebnisdatei hält trotzdem Tokens und den rechnerischen API-Gegenwert fest (`run.api_equivalent_usd`), damit der Aufwand sichtbar bleibt.
+
+Zur Größenordnung: Ein Erstgutachten eines zehnseitigen Artikels braucht grob 50.000–150.000 Tokens. Das Zweitgutachten verdoppelt das, jede Nachprüfung kostet etwa so viel wie ein kurzes Gutachten. Mit `--backend api` werden diese Tokens über den API-Schlüssel abgerechnet.
 
 ## Grenzen
 
@@ -109,7 +123,8 @@ Ein Erstgutachten eines zehnseitigen Artikels braucht je nach Dichte grob 50.000
 ## Datenschutz
 
 - Eingaben und Ergebnisse bleiben lokal in `input/` und `output/`; beide Ordner sind von Git ausgeschlossen.
-- An externe Dienste gehen nur: die Texte an die Claude-API, DOIs an doi.org, Titel an Crossref.
+- An externe Dienste gehen nur: die Texte an Claude (über Claude Code bzw. die API), DOIs an doi.org, Titel an Crossref.
+- Nachgerechnet wird im Backend `claude-code` lokal mit Python; das Modell darf dort nur Python-Aufrufe ausführen und nur im Dokumentordner lesen.
 - Eine Kontaktadresse wird nur gesendet, wenn sie in `sources.contact_email` eingetragen ist.
 
 ## Entwicklung
@@ -119,13 +134,13 @@ pip install -e ".[dev]"
 pytest
 ```
 
-Die Tests laufen ohne API-Schlüssel; die Pipeline wird mit einem simulierten Modell durchgespielt.
+Die Tests laufen ohne Anmeldung; die Pipeline wird für beide Backends mit einem simulierten Modell bzw. einem simulierten `claude`-Prozess durchgespielt.
 
 ---
 
 ## English summary
 
-Research Cop runs a structured, evidence-backed error analysis of scientific texts with Claude: a fixed rubric (formal, numbers, method, conclusions, sources, originality; three severity levels), recomputation in a code sandbox, an optional blind second review with measured agreement, independent verification of every substantial finding, a deterministic DOI/Crossref check of the reference list, and an interactive HTML dashboard with evidence crops cut from the PDF. Put files into `input/`, run `researchcop run --open`. Try the dashboard without an API key: `researchcop demo --open`.
+Research Cop runs a structured, evidence-backed error analysis of scientific texts with Claude: a fixed rubric (formal, numbers, method, conclusions, sources, originality; three severity levels), recomputation in a code sandbox, an optional blind second review with measured agreement, independent verification of every substantial finding, a deterministic DOI/Crossref check of the reference list, and an interactive HTML dashboard with evidence crops cut from the PDF. By default every model role runs as a headless Claude Code process (`claude -p --json-schema`), billed to your Claude subscription instead of API tokens; `--backend api` uses the Anthropic API instead. Put files into `input/`, run `researchcop run --open`. Try the dashboard without any login: `researchcop demo --open`.
 
 ## Lizenz
 

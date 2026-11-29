@@ -61,3 +61,30 @@ def test_verification_changes_counts():
     m = stats.doc_metrics({"kind": "pdf", "n_pages": 2}, fs)
     assert (m["s1"], m["s2"], m["s3"], m["refuted"]) == (1, 1, 0, 1)
     assert m["per_page"] == 1.0
+
+
+def test_claude_code_parse_and_errors():
+    import json, pytest
+    from researchcop import claude_code
+    ok = {"type": "result", "subtype": "success", "is_error": False, "structured_output": {"a": 1},
+          "session_id": "s1", "usage": {"input_tokens": 3}, "modelUsage": {"claude-opus-5-5": {}}, "total_cost_usd": 0.2}
+    data, meta = claude_code.parse(json.dumps(ok))
+    assert data == {"a": 1} and meta["backend"] == "claude-code" and meta["model"] == "claude-opus-5-5"
+    with pytest.raises(claude_code.ClaudeCodeError):
+        claude_code.parse(json.dumps({**ok, "is_error": True, "subtype": "error_max_turns"}))
+    with pytest.raises(claude_code.ClaudeCodeError):
+        claude_code.validate({"verdict": "confirmed"}, {"type": "object", "required": ["verdict", "explanation"], "properties": {}})
+
+
+def test_refparse_author_year():
+    from researchcop import refparse
+    pages = ["Text ...",
+             "Literatur\n"
+             "Bara, F. & Morin, M.-F. (2013). Does the handwriting style learned in first grade determine the style? "
+             "Psychology in Schools, 50(6), 601–617. https://doi.org/10.1002/pits.21691\n"
+             "Graham, S. (1996). A review of handwriting re-\n"
+             "search. Educational Psychology Review, 8(1), 7–87."]
+    refs = refparse.extract(pages)
+    assert [r["year"] for r in refs] == ["2013", "1996"]
+    assert refs[0]["doi"] == "10.1002/pits.21691" and refs[0]["type"] == "journal"
+    assert refs[1]["title"] == "A review of handwriting research"

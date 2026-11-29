@@ -17,7 +17,7 @@ def collect(cfg, crops: bool = True, log=print) -> dict:
     docs_dir, res_dir = cfg.out / "docs", cfg.out / "results"
     ev_dir = cfg.dir("report") / "evidence"
     ev_dir.mkdir(exist_ok=True)
-    docs, models, usage = [], set(), {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0}
+    docs, models, backends, usage = [], set(), set(), {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0}
     for mf in sorted(docs_dir.glob("*/meta.json")):
         meta = json.loads(mf.read_text(encoding="utf-8"))
         r = res_dir / meta["id"]
@@ -29,6 +29,8 @@ def collect(cfg, crops: bool = True, log=print) -> dict:
             run = part.get("run") or {}
             if run.get("model"):
                 models.add(run["model"])
+            if run.get("backend"):
+                backends.add(run["backend"])
             for k in usage:
                 usage[k] += (run.get("usage") or {}).get(k, 0)
         findings = stats.apply_verification(review["findings"], verify)
@@ -58,7 +60,7 @@ def collect(cfg, crops: bool = True, log=print) -> dict:
             "sources": src, "run": review.get("run", {}),
         })
     return {
-        "docs": docs, "groups": stats.group_metrics(docs), "models": sorted(models), "usage": usage,
+        "docs": docs, "groups": stats.group_metrics(docs), "models": sorted(models), "backends": sorted(backends), "usage": usage,
         "generated": dt.datetime.now().isoformat(timespec="minutes"), "version": __version__,
         "language": cfg["review"]["language"],
     }

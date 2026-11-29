@@ -300,7 +300,7 @@ function agreement(){const ds=docs.filter(d=>d.agreement); if(!ds.length){$('#ag
   $('#c-agree').innerHTML=hbars(ds.map(d=>{const a=d.agreement,m=a.matches.length;return {label:label(d),total:a.n_first+a.n_second-m,text:`${m} gemeinsam`,segs:[{v:a.only_first.length,color:css('--accent'),tip:`nur Erstgutachten: ${a.only_first.length}`},{v:m,color:css('--ok'),tip:`beide: ${m}`},{v:a.only_second.length,color:css('--s1'),tip:`nur Zweitgutachten: ${a.only_second.length}`}]}}))+
   '<div class="legend"><span><i style="background:var(--accent)"></i>nur Erstgutachten</span><span><i style="background:var(--ok)"></i>beide unabhängig</span><span><i style="background:var(--s1)"></i>nur Zweitgutachten</span></div>';}
 
-$('#meta').textContent=`Research Cop ${D.version||''} · Tokens: ${Number(D.usage.input_tokens||0).toLocaleString('de-DE')} Eingabe (davon ${Number(D.usage.cache_read_input_tokens||0).toLocaleString('de-DE')} aus dem Cache), ${Number(D.usage.output_tokens||0).toLocaleString('de-DE')} Ausgabe.`;
+$('#meta').textContent=`Research Cop ${D.version||''} · Tokens: ${Number(D.usage.input_tokens||0).toLocaleString('de-DE')} Eingabe (davon ${Number(D.usage.cache_read_input_tokens||0).toLocaleString('de-DE')} aus dem Cache), ${Number(D.usage.output_tokens||0).toLocaleString('de-DE')} Ausgabe.${(D.backends||[]).length?' Backend: '+D.backends.map(b=>b==='claude-code'?'Claude Code (Abo, keine API-Kosten)':b==='api'?'Anthropic API (Tokenabrechnung)':b).join(', ')+'.':''}`;
 docTable(); renderList(); drawCharts();
 })();
 </script>

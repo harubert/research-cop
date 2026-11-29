@@ -5,6 +5,9 @@ input = "input"            # PDFs, HTML/TXT/MD files, urls.txt, optional manifes
 output = "output"          # cache, results, evidence images, report
 
 [models]
+backend = "claude-code"        # "claude-code": headless Claude Code (`claude -p`), uses your Claude Code login / subscription
+                               # "api": Anthropic API with ANTHROPIC_API_KEY, billed per token
+claude_cli = ""                # path to the claude executable; empty = PATH, then the VS Code / Cursor extension
 review = "claude-opus-5-5"     # first and second (blind) review
 verify = "claude-opus-5-5"     # re-check of substantial findings against the source
 references = "claude-sonnet-5-5"  # extraction of the reference list (cheaper model is enough)
@@ -14,7 +17,7 @@ effort = "high"                # low | medium | high | xhigh | max
 language = "de"            # language of the findings (quotes and anchors stay in the original language)
 second_review = false      # blind second review of every text (doubles the cost)
 verify_min_severity = 2    # findings with this severity or higher are re-checked
-code_execution = true      # let the reviewer recompute numbers in a sandbox
+code_execution = true      # recompute numbers: API backend = Anthropic sandbox; claude-code backend = local Python (always on)
 web_search = false         # web search for cited sources (off: sources are checked via doi.org/Crossref; web search and code execution together can confuse the model)
 max_pdf_pages = 100        # longer PDFs are sent as text only
 

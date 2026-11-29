@@ -8,6 +8,8 @@ from pathlib import Path
 DEFAULTS = {
     "paths": {"input": "input", "output": "output"},
     "models": {
+        "backend": "claude-code",   # "claude-code" (Claude Code login/subscription) or "api" (API key, billed per token)
+        "claude_cli": "",           # path to the claude executable; empty = PATH or the VS Code extension
         "review": "claude-opus-5-5",
         "verify": "claude-opus-5-5",
         "references": "claude-sonnet-5-5",

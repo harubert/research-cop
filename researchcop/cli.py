@@ -40,9 +40,17 @@ def _parallel(cfg, metas, fn, label: str):
                     f.write(f"--- {label} {m['id']}\n{traceback.format_exc()}\n")
 
 
-def _check_credentials():
-    if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
-        _log("  note: no ANTHROPIC_API_KEY in the environment; the SDK will try an `ant auth login` profile.")
+def _check_credentials(cfg):
+    if cfg["models"].get("backend", "claude-code") == "api":
+        if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
+            _log("  note: backend 'api' without ANTHROPIC_API_KEY; the SDK will try an `ant auth login` profile.")
+        return
+    from . import claude_code
+    try:
+        cli = claude_code.find_cli(cfg["models"].get("claude_cli", ""))
+        _log(f"  backend claude-code (Claude Code login, no API tokens): {cli}")
+    except claude_code.ClaudeCodeError as e:
+        _log(f"  ! {e}")
 
 
 def cmd_ingest(cfg, args):
@@ -52,7 +60,7 @@ def cmd_ingest(cfg, args):
 
 def cmd_review(cfg, args):
     from . import review
-    _check_credentials()
+    _check_credentials(cfg)
     metas = _docs(cfg, args.only)
     _log("Review (first)")
     _parallel(cfg, metas, lambda m: review.run_review(cfg, m, "first", args.force), "review")
@@ -63,7 +71,7 @@ def cmd_review(cfg, args):
 
 def cmd_verify(cfg, args):
     from . import review
-    _check_credentials()
+    _check_credentials(cfg)
     _log(f"Verify findings with severity >= {cfg['review']['verify_min_severity']}")
     _parallel(cfg, _docs(cfg, args.only), lambda m: review.run_verify(cfg, m, args.force), "verify")
 
@@ -72,7 +80,7 @@ def cmd_sources(cfg, args):
     from . import review, sources
 
     def one(m):
-        refs = json.loads(review.run_references(cfg, m, args.force).read_text(encoding="utf-8"))
+        refs = json.loads(review.run_references(cfg, m, args.force, _log).read_text(encoding="utf-8"))
         out = review.result_dir(cfg, m["id"]) / "sources.json"
         if out.exists() and not args.force:
             return
@@ -81,7 +89,7 @@ def cmd_sources(cfg, args):
         res = sources.check(refs["references"], pages, cfg, _log)
         out.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
 
-    _check_credentials()
+    _check_credentials(cfg)
     _log("Sources (reference list + doi.org/Crossref)")
     _parallel(cfg, _docs(cfg, args.only), one, "sources")
 
@@ -131,6 +139,7 @@ def main(argv=None):
     common.add_argument("--only", help="process only documents whose id or source contains this text")
     common.add_argument("--force", action="store_true", help="redo steps that already have results")
     common.add_argument("--model", help="override the review and verify model")
+    common.add_argument("--backend", choices=["claude-code", "api"], help="claude-code (subscription, default) or api (API key)")
     common.add_argument("--workers", type=int, help="documents processed in parallel")
     common.add_argument("--second", action="store_true", help="also run a blind second review")
     common.add_argument("--no-crops", action="store_true", help="report without evidence images")
@@ -152,6 +161,8 @@ def main(argv=None):
     ov = {}
     if args.model:
         ov["models"] = {"review": args.model, "verify": args.model}
+    if args.backend:
+        ov.setdefault("models", {})["backend"] = args.backend
     if args.workers:
         ov["run"] = {"workers": args.workers}
     cfg = config.load(args.config, args.root, ov)
